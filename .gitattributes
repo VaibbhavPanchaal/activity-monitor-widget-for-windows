@@ -1,0 +1,23 @@
+* text=auto
+
+# C# / .NET / WPF / Config
+*.cs       text diff=csharp
+*.xaml     text
+*.csproj   text
+*.props    text
+*.targets  text
+*.manifest text
+*.xml      text
+*.json     text
+*.yml      text
+*.yaml     text
+*.md       text
+
+# Visual Studio solution and Windows scripts prefer CRLF
+*.sln      text eol=crlf
+*.ps1      text eol=crlf
+*.bat      text eol=crlf
+*.cmd      text eol=crlf
+
+# Shell scripts prefer LF
+*.sh       text eol=lf

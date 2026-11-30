@@ -1,0 +1,44 @@
+name: Windows CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-test-publish:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore LiquidActivityMonitor.sln -p:Platform=x64
+
+      - name: Build (Release x64)
+        run: dotnet build LiquidActivityMonitor.sln --configuration Release -p:Platform=x64 --no-restore
+
+      - name: Test (Release x64)
+        run: dotnet test LiquidActivityMonitor.sln --configuration Release -p:Platform=x64 --no-build --verbosity normal
+
+      - name: Publish WPF App (win-x64, when present)
+        shell: pwsh
+        run: |
+          $appProj = "src/LiquidActivityMonitor.App/LiquidActivityMonitor.App.csproj"
+          if (Test-Path $appProj) {
+            dotnet publish $appProj --configuration Release -p:Platform=x64 -r win-x64 --self-contained false --output publish/win-x64
+            if ($LASTEXITCODE -ne 0) {
+              Write-Error "dotnet publish failed with exit code $LASTEXITCODE"
+              exit $LASTEXITCODE
+            }
+          } else {
+            Write-Host "Skipping publish: $appProj not created yet (expected in M1)."
+          }

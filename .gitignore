@@ -1,0 +1,35 @@
+## macOS / Windows OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+## Visual Studio / Rider / VS Code
+.vs/
+.idea/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+## .NET Build & Publish Outputs
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+[Oo]ut/
+publish/
+artifacts/
+project.lock.json
+project.fragment.lock.json
+*.nupkg
+*.snupkg
+
+## Test & Coverage Results
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+coverage*.xml
