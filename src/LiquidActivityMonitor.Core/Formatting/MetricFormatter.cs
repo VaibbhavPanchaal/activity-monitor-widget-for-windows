@@ -290,6 +290,7 @@ public static class MetricFormatter
         }
 
         double primaryTemp = (c.HasValue && g.HasValue) ? Math.Max(c.Value, g.Value) : (c ?? g!.Value);
+        primaryTemp = NormalizeTemperatureForDisplay(primaryTemp);
         return string.Create(CultureInfo.InvariantCulture, $"{label} \u00B7 {primaryTemp:F0}\u00B0C");
     }
 
@@ -297,15 +298,38 @@ public static class MetricFormatter
     {
         if (celsius.HasValue && double.IsFinite(celsius.Value))
         {
-            return string.Create(CultureInfo.InvariantCulture, $"{celsius.Value:F0}\u00B0C");
+            double normalized = NormalizeTemperatureForDisplay(celsius.Value);
+            return string.Create(CultureInfo.InvariantCulture, $"{normalized:F0}\u00B0C");
         }
 
         return "--\u00B0C";
     }
 
-    private static double SanitizePercent(double value) =>
-        double.IsFinite(value) ? Math.Clamp(value, 0.0, 100.0) : 0.0;
+    private static double NormalizeTemperatureForDisplay(double celsius)
+    {
+        double rounded = Math.Round(celsius, 0, MidpointRounding.AwayFromZero);
+        return rounded == 0.0 ? 0.0 : celsius;
+    }
 
-    private static double SanitizeNonNegative(double value) =>
-        double.IsFinite(value) ? Math.Max(0.0, value) : 0.0;
+    private static double SanitizePercent(double value)
+    {
+        if (!double.IsFinite(value))
+        {
+            return 0.0;
+        }
+
+        double clamped = Math.Clamp(value, 0.0, 100.0);
+        return clamped == 0.0 ? 0.0 : clamped;
+    }
+
+    private static double SanitizeNonNegative(double value)
+    {
+        if (!double.IsFinite(value))
+        {
+            return 0.0;
+        }
+
+        double nonNegative = Math.Max(0.0, value);
+        return nonNegative == 0.0 ? 0.0 : nonNegative;
+    }
 }

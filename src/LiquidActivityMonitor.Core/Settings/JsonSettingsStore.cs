@@ -108,8 +108,15 @@ public sealed class JsonSettingsStore : ISettingsStore
 
     private sealed class TolerantWidgetSizeModeConverter : JsonConverter<WidgetSizeMode>
     {
+        public override bool HandleNull => true;
+
         public override WidgetSizeMode Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
+            if (reader.TokenType == JsonTokenType.Null)
+            {
+                return WidgetSizeMode.Large;
+            }
+
             if (reader.TokenType == JsonTokenType.String)
             {
                 string? raw = reader.GetString()?.Trim();
@@ -148,8 +155,15 @@ public sealed class JsonSettingsStore : ISettingsStore
 
     private sealed class TolerantGlassTintModeConverter : JsonConverter<GlassTintMode>
     {
+        public override bool HandleNull => true;
+
         public override GlassTintMode Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
+            if (reader.TokenType == JsonTokenType.Null)
+            {
+                return GlassTintMode.Auto;
+            }
+
             if (reader.TokenType == JsonTokenType.String)
             {
                 string normalized = (reader.GetString() ?? string.Empty).Replace(" ", string.Empty).Trim();

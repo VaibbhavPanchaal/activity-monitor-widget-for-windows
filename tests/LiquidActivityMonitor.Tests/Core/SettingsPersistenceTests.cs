@@ -118,6 +118,54 @@ public sealed class SettingsPersistenceTests : IDisposable
     }
 
     [Fact]
+    public void Load_NullEnumProperties_FallbackToDefaultsWithoutLosingSiblingFields()
+    {
+        Directory.CreateDirectory(_tempRoot);
+        string path = Path.Combine(_tempRoot, "null_enum.json");
+        File.WriteAllText(path, """
+            {
+              "sizeMode": null,
+              "glassTint": null,
+              "floatOnTop": true,
+              "hasCustomPosition": true,
+              "customLeft": 320.5,
+              "customTop": 44.0
+            }
+            """);
+
+        var store = new JsonSettingsStore(path);
+        WidgetSettings loaded = store.Load();
+
+        Assert.Equal(WidgetSizeMode.Large, loaded.SizeMode);
+        Assert.Equal(GlassTintMode.Auto, loaded.GlassTint);
+        Assert.True(loaded.FloatOnTop);
+        Assert.True(loaded.HasCustomPosition);
+        Assert.Equal(320.5, loaded.CustomLeft);
+        Assert.Equal(44.0, loaded.CustomTop);
+    }
+
+    [Fact]
+    public void Load_SingleNullEnumProperty_PreservesOtherValidEnumAndSiblingFields()
+    {
+        Directory.CreateDirectory(_tempRoot);
+        string path = Path.Combine(_tempRoot, "single_null_enum.json");
+        File.WriteAllText(path, """
+            {
+              "sizeMode": null,
+              "glassTint": "Dark Frost",
+              "floatOnTop": true
+            }
+            """);
+
+        var store = new JsonSettingsStore(path);
+        WidgetSettings loaded = store.Load();
+
+        Assert.Equal(WidgetSizeMode.Large, loaded.SizeMode);
+        Assert.Equal(GlassTintMode.DarkFrost, loaded.GlassTint);
+        Assert.True(loaded.FloatOnTop);
+    }
+
+    [Fact]
     public void Load_CompactEnumNames_ParseCaseInsensitively()
     {
         Directory.CreateDirectory(_tempRoot);

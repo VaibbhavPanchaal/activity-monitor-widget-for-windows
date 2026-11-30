@@ -20,6 +20,7 @@ public sealed class TelemetryService : IDisposable, IAsyncDisposable
 
     private readonly SemaphoreSlim _sampleGate = new(1, 1);
     private readonly object _stateLock = new();
+    private readonly object _lifecycleLock = new();
     private readonly RingBuffer<double> _cpuHistory = new(LiveMetrics.HistoryCapacity, 0.0);
     private readonly RingBuffer<double> _gpuHistory = new(LiveMetrics.HistoryCapacity, 0.0);
     private readonly AsyncLocal<bool> _inLoopCallback = new();
@@ -78,18 +79,24 @@ public sealed class TelemetryService : IDisposable, IAsyncDisposable
 
     public void Start()
     {
-        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-
-        if (Interlocked.CompareExchange(ref _started, 1, 0) != 0)
+        lock (_lifecycleLock)
         {
-            return;
-        }
+            ObjectDisposedException.ThrowIf(_disposed != 0, this);
 
-        _cts = new CancellationTokenSource();
-        _timer = new PeriodicTimer(_samplingInterval, _timeProvider);
-        _lastNetTimestamp = _timeProvider.GetTimestamp();
-        CancellationToken token = _cts.Token;
-        _loopTask = Task.Run(() => RunLoopAsync(token), CancellationToken.None);
+            if (_started != 0)
+            {
+                return;
+            }
+
+            _started = 1;
+            var cts = new CancellationTokenSource();
+            var timer = new PeriodicTimer(_samplingInterval, _timeProvider);
+            _cts = cts;
+            _timer = timer;
+            _lastNetTimestamp = _timeProvider.GetTimestamp();
+            CancellationToken token = cts.Token;
+            _loopTask = Task.Run(() => RunLoopAsync(timer, token), CancellationToken.None);
+        }
     }
 
     public void NotifySystemWake()
@@ -150,17 +157,11 @@ public sealed class TelemetryService : IDisposable, IAsyncDisposable
         }
     }
 
-    private async Task RunLoopAsync(CancellationToken cancellationToken)
+    private async Task RunLoopAsync(PeriodicTimer timer, CancellationToken cancellationToken)
     {
         try
         {
             await SampleOnceAsync(cancellationToken).ConfigureAwait(false);
-
-            PeriodicTimer? timer = _timer;
-            if (timer is null)
-            {
-                return;
-            }
 
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
             {
@@ -274,7 +275,6 @@ public sealed class TelemetryService : IDisposable, IAsyncDisposable
             {
                 elapsedMonotonic = TimeSpan.Zero;
             }
-            _lastNetTimestamp = nowTimestamp;
 
             double netInKBps = prev.NetworkInKBps;
             double netOutKBps = prev.NetworkOutKBps;
@@ -284,6 +284,7 @@ public sealed class TelemetryService : IDisposable, IAsyncDisposable
             try
             {
                 NetworkSample net = _networkSampler.Sample(elapsedMonotonic);
+                _lastNetTimestamp = nowTimestamp;
                 netInKBps = SanitizeNonNegative(net.InKBps);
                 netOutKBps = SanitizeNonNegative(net.OutKBps);
                 netInTotalGB = SanitizeNonNegative(net.InTotalGB);
@@ -292,7 +293,7 @@ public sealed class TelemetryService : IDisposable, IAsyncDisposable
             }
             catch
             {
-                // Retain previous network values.
+                // Retain previous network values and _lastNetTimestamp so elapsed time accumulates on retry.
             }
 
             // Disk
@@ -326,12 +327,8 @@ public sealed class TelemetryService : IDisposable, IAsyncDisposable
             {
                 PowerThermalSample pwr = _powerThermalSampler.Sample();
                 thermalState = Enum.IsDefined(pwr.ThermalState) ? pwr.ThermalState : ThermalLevel.Nominal;
-                cpuTempC = pwr.CpuTemperatureCelsius.HasValue && double.IsFinite(pwr.CpuTemperatureCelsius.Value)
-                    ? pwr.CpuTemperatureCelsius.Value
-                    : null;
-                gpuTempC = pwr.GpuTemperatureCelsius.HasValue && double.IsFinite(pwr.GpuTemperatureCelsius.Value)
-                    ? pwr.GpuTemperatureCelsius.Value
-                    : null;
+                cpuTempC = NormalizeTemperature(pwr.CpuTemperatureCelsius);
+                gpuTempC = NormalizeTemperature(pwr.GpuTemperatureCelsius);
                 thermalSource = pwr.ThermalSource;
                 batteryPct = pwr.BatteryPercent.HasValue
                     ? Math.Clamp(pwr.BatteryPercent.Value, 0, 100)
@@ -422,36 +419,80 @@ public sealed class TelemetryService : IDisposable, IAsyncDisposable
             return;
         }
 
+        PublishMetrics(snapshot);
+    }
+
+    private void PublishMetrics(LiveMetrics snapshot)
+    {
         Action<LiveMetrics>? handler = MetricsUpdated;
-        if (handler is not null)
+        if (handler is null)
         {
-            _inLoopCallback.Value = true;
-            try
+            return;
+        }
+
+        _inLoopCallback.Value = true;
+        try
+        {
+            foreach (Delegate subscriber in handler.GetInvocationList())
             {
-                handler.Invoke(snapshot);
+                if (Volatile.Read(ref _disposed) != 0)
+                {
+                    break;
+                }
+
+                try
+                {
+                    ((Action<LiveMetrics>)subscriber).Invoke(snapshot);
+                }
+                catch
+                {
+                    // Isolate faulty subscriber so remaining subscribers and the 1 Hz loop survive.
+                }
             }
-            finally
-            {
-                _inLoopCallback.Value = false;
-            }
+        }
+        finally
+        {
+            _inLoopCallback.Value = false;
         }
     }
 
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        CancellationTokenSource? cts;
+        PeriodicTimer? timer;
+        Task? loopTask;
+
+        lock (_lifecycleLock)
         {
-            return;
+            if (_disposed != 0)
+            {
+                return;
+            }
+
+            Volatile.Write(ref _disposed, 1);
+            cts = _cts;
+            timer = _timer;
+            loopTask = _loopTask;
+            _cts = null;
+            _timer = null;
+            _loopTask = null;
         }
 
-        _cts?.Cancel();
-        _timer?.Dispose();
+        try
+        {
+            cts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
 
-        if (_loopTask is not null && !_inLoopCallback.Value)
+        timer?.Dispose();
+
+        if (loopTask is not null && !_inLoopCallback.Value)
         {
             try
             {
-                _loopTask.GetAwaiter().GetResult();
+                loopTask.GetAwaiter().GetResult();
             }
             catch
             {
@@ -459,25 +500,47 @@ public sealed class TelemetryService : IDisposable, IAsyncDisposable
             }
         }
 
-        _cts?.Dispose();
+        cts?.Dispose();
         _sampleGate.Dispose();
     }
 
     public async ValueTask DisposeAsync()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        CancellationTokenSource? cts;
+        PeriodicTimer? timer;
+        Task? loopTask;
+
+        lock (_lifecycleLock)
         {
-            return;
+            if (_disposed != 0)
+            {
+                return;
+            }
+
+            Volatile.Write(ref _disposed, 1);
+            cts = _cts;
+            timer = _timer;
+            loopTask = _loopTask;
+            _cts = null;
+            _timer = null;
+            _loopTask = null;
         }
 
-        _cts?.Cancel();
-        _timer?.Dispose();
+        try
+        {
+            cts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
 
-        if (_loopTask is not null && !_inLoopCallback.Value)
+        timer?.Dispose();
+
+        if (loopTask is not null && !_inLoopCallback.Value)
         {
             try
             {
-                await _loopTask.ConfigureAwait(false);
+                await loopTask.ConfigureAwait(false);
             }
             catch
             {
@@ -485,15 +548,41 @@ public sealed class TelemetryService : IDisposable, IAsyncDisposable
             }
         }
 
-        _cts?.Dispose();
+        cts?.Dispose();
         _sampleGate.Dispose();
     }
 
-    private static double SanitizePercent(double value) =>
-        double.IsFinite(value) ? Math.Clamp(value, 0.0, 100.0) : 0.0;
+    private static double SanitizePercent(double value)
+    {
+        if (!double.IsFinite(value))
+        {
+            return 0.0;
+        }
 
-    private static double SanitizeNonNegative(double value) =>
-        double.IsFinite(value) ? Math.Max(0.0, value) : 0.0;
+        double clamped = Math.Clamp(value, 0.0, 100.0);
+        return clamped == 0.0 ? 0.0 : clamped;
+    }
+
+    private static double SanitizeNonNegative(double value)
+    {
+        if (!double.IsFinite(value))
+        {
+            return 0.0;
+        }
+
+        double nonNegative = Math.Max(0.0, value);
+        return nonNegative == 0.0 ? 0.0 : nonNegative;
+    }
+
+    private static double? NormalizeTemperature(double? value)
+    {
+        if (!value.HasValue || !double.IsFinite(value.Value))
+        {
+            return null;
+        }
+
+        return value.Value == 0.0 ? 0.0 : value.Value;
+    }
 
     private static int NormalizePressureLevel(int level) =>
         level >= 4 ? 4 : (level >= 2 ? 2 : 1);

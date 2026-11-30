@@ -22,6 +22,7 @@ public sealed class MetricFormatterTests
     [InlineData(14.2, 12.4, " 14% \u00B7 12.4G")]
     [InlineData(100.0, 24.0, " 100% \u00B7 24.0G")]
     [InlineData(-4.0, -1.5, "  0% \u00B7  0.0G")]
+    [InlineData(-0.0, -0.0, "  0% \u00B7  0.0G")]
     [InlineData(double.NaN, double.PositiveInfinity, "  0% \u00B7  0.0G")]
     public void FormatTrayTitle_SampledAndEdgeCases_MatchesHostAppFormat(double cpu, double memGB, string expected)
     {
@@ -57,6 +58,7 @@ public sealed class MetricFormatterTests
     [InlineData(1024.0, "1.0 MB/s")]
     [InlineData(1536.0, "1.5 MB/s")]
     [InlineData(-10.0, "0 KB/s")]
+    [InlineData(-0.0, "0 KB/s")]
     [InlineData(double.NaN, "0 KB/s")]
     [InlineData(double.PositiveInfinity, "0 KB/s")]
     public void FormatNetworkRate_ThresholdAndInvalidInputs_FormatCorrectly(double kbps, string expected)
@@ -179,6 +181,67 @@ public sealed class MetricFormatterTests
         Assert.Equal("68\u00B0C", MetricFormatter.FormatTemperature(68.2));
         Assert.Equal("--\u00B0C", MetricFormatter.FormatTemperature(null));
         Assert.Equal("--\u00B0C", MetricFormatter.FormatTemperature(double.NaN));
+    }
+
+    [Fact]
+    public void Formatters_NegativeZeroAndNearZeroTemperatures_NeverEmitMinusZero()
+    {
+        var negZeroMetrics = new LiveMetrics
+        {
+            CpuTotalPercent = -0.0,
+            CpuUserPercent = -0.0,
+            CpuSystemPercent = -0.0,
+            CpuIdlePercent = -0.0,
+            GpuAvailable = true,
+            GpuUtilizationPercent = -0.0,
+            GpuSubMetricA = -0.0,
+            GpuSubMetricB = -0.0,
+            GpuMemoryUsedMB = -0.0,
+            MemoryUsedGB = -0.0,
+            MemoryTotalGB = -0.0,
+            MemoryPercent = -0.0,
+            MemoryAppGB = -0.0,
+            MemoryWiredGB = -0.0,
+            MemoryCompressedGB = -0.0,
+            SwapUsedMB = -0.0,
+            NetworkInKBps = -0.0,
+            NetworkOutKBps = -0.0,
+            NetworkInTotalGB = -0.0,
+            NetworkOutTotalGB = -0.0,
+            DiskFreeGB = -0.0,
+            DiskUsedGB = -0.0,
+            DiskTotalGB = -0.0,
+            CpuTemperatureCelsius = -0.0,
+            SampledAtUtc = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)
+        };
+
+        Assert.Equal("  0% \u00B7  0.0G", MetricFormatter.FormatTrayTitle(negZeroMetrics));
+        Assert.Equal("Activity Widget \u2014 0% \u00B7 0.0G", MetricFormatter.FormatTrayTooltip(negZeroMetrics));
+        Assert.Equal("0 KB/s", MetricFormatter.FormatNetworkRate(-0.0));
+        Assert.Equal("Total 0.0G in \u00B7 0.0G out", MetricFormatter.FormatNetworkTotals(-0.0, -0.0));
+        Assert.Equal("Disk: 0 GB free", MetricFormatter.FormatDiskMedium(-0.0));
+        Assert.Equal("0 GB Free", MetricFormatter.FormatDiskLargeFree(-0.0));
+        Assert.Equal("0 / 0 GB used", MetricFormatter.FormatDiskLargeUsage(-0.0, -0.0));
+        Assert.Equal("0%", MetricFormatter.FormatCpuSmall(-0.0));
+        Assert.Equal("0.0%", MetricFormatter.FormatCpuPercent(-0.0));
+        Assert.Equal("Usr 0% \u00B7 Sys 0%", MetricFormatter.FormatCpuDetailMedium(-0.0, -0.0));
+        Assert.Equal("Usr 0% \u00B7 Sys 0% \u00B7 Idle 0%", MetricFormatter.FormatCpuDetailLarge(-0.0, -0.0, -0.0));
+        Assert.Equal("0%", MetricFormatter.FormatGpuPercent(-0.0, available: true));
+        Assert.Equal("3D 0% \u00B7 Mem 0% \u00B7 0M", MetricFormatter.FormatGpuDetail(negZeroMetrics));
+        Assert.Equal("0.0G", MetricFormatter.FormatMemorySmallUsed(-0.0));
+        Assert.Equal("/ 0G", MetricFormatter.FormatMemorySmallTotal(-0.0));
+        Assert.Equal("0%", MetricFormatter.FormatMemoryMediumPercent(-0.0));
+        Assert.Equal("0.0 / 0 GB (0%)", MetricFormatter.FormatMemoryLargeSummary(-0.0, -0.0, -0.0));
+        Assert.Equal("App 0.0G  Wired 0.0G  Comp 0.0G  Swap 0M", MetricFormatter.FormatMemoryBreakdown(-0.0, -0.0, -0.0, -0.0));
+
+        Assert.Equal("Nominal \u00B7 0\u00B0C", MetricFormatter.FormatThermalBadge(ThermalLevel.Nominal, -0.0, null));
+        Assert.Equal("Nominal \u00B7 0\u00B0C", MetricFormatter.FormatThermalBadge(ThermalLevel.Nominal, -0.4, null));
+        Assert.Equal("Nominal \u00B7 -5\u00B0C", MetricFormatter.FormatThermalBadge(ThermalLevel.Nominal, -5.0, null));
+        Assert.Equal("0\u00B0C", MetricFormatter.FormatTemperature(-0.0));
+        Assert.Equal("0\u00B0C", MetricFormatter.FormatTemperature(-0.4));
+        Assert.Equal("0\u00B0C", MetricFormatter.FormatTemperature(-0.49));
+        Assert.Equal("-1\u00B0C", MetricFormatter.FormatTemperature(-0.5));
+        Assert.Equal("-5\u00B0C", MetricFormatter.FormatTemperature(-5.0));
     }
 
     [Theory]

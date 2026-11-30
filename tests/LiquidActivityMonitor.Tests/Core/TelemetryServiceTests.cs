@@ -1,3 +1,4 @@
+using LiquidActivityMonitor.Core.Formatting;
 using LiquidActivityMonitor.Core.Models;
 using LiquidActivityMonitor.Core.Telemetry;
 using Xunit;
@@ -255,6 +256,216 @@ public sealed class TelemetryServiceTests
 
         Assert.Equal(1, Volatile.Read(ref eventCount));
         Assert.Throws<ObjectDisposedException>(() => service.Start());
+    }
+
+    [Fact]
+    public async Task Sample_NegativeZeroValues_AreNormalizedToPositiveZero()
+    {
+        var fakeTime = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        await using var service = new TelemetryService(
+            new StubCpuSampler(() => new CpuSample(-0.0, -0.0, -0.0, -0.0, 4)),
+            new StubGpuSampler(() => new GpuSample(-0.0, -0.0, -0.0, -0.0, "GPU", true)),
+            new StubMemorySampler(() => new MemorySample(-0.0, -0.0, -0.0, -0.0, -0.0, -0.0, -0.0, 1)),
+            new StubNetworkSampler(_ => new NetworkSample(-0.0, -0.0, -0.0, -0.0, false)),
+            new StubDiskSampler(() => new DiskSample(-0.0, -0.0, -0.0, -0.0, "C:")),
+            new StubPowerThermalSampler(() => new PowerThermalSample(ThermalLevel.Nominal, -0.0, -5.0, "Sensor", 100, false)),
+            new StubUptimeSampler(() => TimeSpan.Zero),
+            TimeSpan.FromSeconds(1),
+            fakeTime);
+
+        LiveMetrics m = await WaitForNextUpdateAsync(service, () => service.Start());
+
+        Assert.False(double.IsNegative(m.CpuTotalPercent));
+        Assert.False(double.IsNegative(m.GpuUtilizationPercent));
+        Assert.False(double.IsNegative(m.MemoryUsedGB));
+        Assert.False(double.IsNegative(m.NetworkInKBps));
+        Assert.False(double.IsNegative(m.DiskFreeGB));
+        Assert.NotNull(m.CpuTemperatureCelsius);
+        Assert.False(double.IsNegative(m.CpuTemperatureCelsius!.Value));
+        Assert.Equal(-5.0, m.GpuTemperatureCelsius);
+
+        Assert.Equal("  0% \u00B7  0.0G", MetricFormatter.FormatTrayTitle(m));
+        Assert.Equal("0 KB/s", MetricFormatter.FormatNetworkRate(m.NetworkInKBps));
+        Assert.Equal("0\u00B0C", MetricFormatter.FormatTemperature(m.CpuTemperatureCelsius));
+        Assert.Equal("-5\u00B0C", MetricFormatter.FormatTemperature(m.GpuTemperatureCelsius));
+    }
+
+    [Fact]
+    public async Task NetworkSamplerException_PreservesLastTimestampAndAccumulatesElapsedOnNextTick()
+    {
+        var fakeTime = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        bool failNextNetworkSample = false;
+        var observedElapsed = new List<TimeSpan>();
+
+        var net = new StubNetworkSampler(elapsed =>
+        {
+            if (failNextNetworkSample)
+            {
+                throw new InvalidOperationException("Transient network read failure");
+            }
+
+            lock (observedElapsed)
+            {
+                observedElapsed.Add(elapsed);
+            }
+
+            return new NetworkSample(100.0, 25.0, 1.0, 0.2, false);
+        });
+
+        await using var service = new TelemetryService(
+            new StubCpuSampler(() => new CpuSample(10.0, 6.0, 4.0, 90.0, 4)),
+            new StubGpuSampler(() => new GpuSample(0.0, null, null, null, null, false)),
+            new StubMemorySampler(() => new MemorySample(8.0, 16.0, 50.0, 4.0, 2.0, 1.0, 0.0, 1)),
+            net,
+            new StubDiskSampler(() => new DiskSample(100.0, 100.0, 200.0, 50.0, "C:")),
+            new StubPowerThermalSampler(() => new PowerThermalSample(ThermalLevel.Nominal, null, null, null, null, false)),
+            new StubUptimeSampler(() => TimeSpan.FromMinutes(10)),
+            TimeSpan.FromSeconds(1),
+            fakeTime);
+
+        // Tick 1 succeeds at t=0.
+        LiveMetrics m1 = await WaitForNextUpdateAsync(service, () => service.Start());
+        Assert.Equal(100.0, m1.NetworkInKBps);
+
+        // Tick 2 at t=1s throws in NetworkSampler; prior values are retained and _lastNetTimestamp is NOT advanced.
+        failNextNetworkSample = true;
+        LiveMetrics m2 = await WaitForNextUpdateAsync(service, () => fakeTime.Advance(TimeSpan.FromSeconds(1)));
+        Assert.Equal(100.0, m2.NetworkInKBps);
+
+        // Tick 3 at t=2s succeeds and observes ~2s accumulated elapsedMonotonic.
+        failNextNetworkSample = false;
+        await WaitForNextUpdateAsync(service, () => fakeTime.Advance(TimeSpan.FromSeconds(1)));
+
+        TimeSpan recoveredElapsed;
+        lock (observedElapsed)
+        {
+            Assert.Equal(2, observedElapsed.Count);
+            recoveredElapsed = observedElapsed[1];
+        }
+
+        Assert.InRange(recoveredElapsed, TimeSpan.FromMilliseconds(1900), TimeSpan.FromMilliseconds(2100));
+    }
+
+    [Fact]
+    public async Task MetricsUpdated_ThrowingSubscriber_DoesNotBreakSubsequentSubscribersOrNextTicks()
+    {
+        var fakeTime = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        int tick = 0;
+
+        await using var service = new TelemetryService(
+            new StubCpuSampler(() =>
+            {
+                double val = ++tick * 15.0;
+                return new CpuSample(val, val * 0.5, val * 0.5, 100.0 - val, 4);
+            }),
+            new StubGpuSampler(() => new GpuSample(0.0, null, null, null, null, false)),
+            new StubMemorySampler(() => new MemorySample(4.0, 16.0, 25.0, 2.0, 1.0, 1.0, 0.0, 1)),
+            new StubNetworkSampler(_ => new NetworkSample(10.0, 5.0, 0.1, 0.05, false)),
+            new StubDiskSampler(() => new DiskSample(100.0, 100.0, 200.0, 50.0, "C:")),
+            new StubPowerThermalSampler(() => new PowerThermalSample(ThermalLevel.Nominal, null, null, null, null, false)),
+            new StubUptimeSampler(() => TimeSpan.FromMinutes(1)),
+            TimeSpan.FromSeconds(1),
+            fakeTime);
+
+        var firstSubscriberValues = new List<double>();
+        var secondSubscriberValues = new List<double>();
+        int throwCount = 0;
+
+        service.MetricsUpdated += m =>
+        {
+            lock (firstSubscriberValues)
+            {
+                firstSubscriberValues.Add(m.CpuTotalPercent);
+            }
+        };
+        service.MetricsUpdated += _ =>
+        {
+            Interlocked.Increment(ref throwCount);
+            throw new InvalidOperationException("Subscriber failure");
+        };
+        service.MetricsUpdated += m =>
+        {
+            lock (secondSubscriberValues)
+            {
+                secondSubscriberValues.Add(m.CpuTotalPercent);
+            }
+        };
+
+        LiveMetrics m1 = await WaitForNextUpdateAsync(service, () => service.Start());
+        Assert.Equal(15.0, m1.CpuTotalPercent);
+
+        LiveMetrics m2 = await WaitForNextUpdateAsync(service, () => fakeTime.Advance(TimeSpan.FromSeconds(1)));
+        Assert.Equal(30.0, m2.CpuTotalPercent);
+
+        Assert.Equal(2, Volatile.Read(ref throwCount));
+        lock (firstSubscriberValues)
+        {
+            Assert.Equal(new[] { 15.0, 30.0 }, firstSubscriberValues);
+        }
+
+        lock (secondSubscriberValues)
+        {
+            Assert.Equal(new[] { 15.0, 30.0 }, secondSubscriberValues);
+        }
+    }
+
+    [Fact]
+    public async Task StartAndDispose_ConcurrentCalls_AreRaceFreeAndIdempotent()
+    {
+        for (int iteration = 0; iteration < 30; iteration++)
+        {
+            var fakeTime = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+            int eventCount = 0;
+
+            var service = new TelemetryService(
+                new StubCpuSampler(() => new CpuSample(10.0, 5.0, 5.0, 90.0, 4)),
+                new StubGpuSampler(() => new GpuSample(0.0, null, null, null, null, false)),
+                new StubMemorySampler(() => new MemorySample(4.0, 16.0, 25.0, 2.0, 1.0, 1.0, 0.0, 1)),
+                new StubNetworkSampler(_ => new NetworkSample(0.0, 0.0, 0.0, 0.0, false)),
+                new StubDiskSampler(() => new DiskSample(100.0, 100.0, 200.0, 50.0, "C:")),
+                new StubPowerThermalSampler(() => new PowerThermalSample(ThermalLevel.Nominal, null, null, null, null, false)),
+                new StubUptimeSampler(() => TimeSpan.FromMinutes(1)),
+                TimeSpan.FromSeconds(1),
+                fakeTime);
+
+            service.MetricsUpdated += _ => Interlocked.Increment(ref eventCount);
+
+            using var barrier = new Barrier(3);
+
+            Task startTask = Task.Run(() =>
+            {
+                barrier.SignalAndWait();
+                try
+                {
+                    service.Start();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Expected if Dispose() acquires _lifecycleLock first.
+                }
+            });
+
+            Task disposeTask1 = Task.Run(() =>
+            {
+                barrier.SignalAndWait();
+                service.Dispose();
+            });
+
+            Task disposeTask2 = Task.Run(() =>
+            {
+                barrier.SignalAndWait();
+                service.Dispose();
+            });
+
+            await Task.WhenAll(startTask, disposeTask1, disposeTask2).WaitAsync(TimeSpan.FromSeconds(5));
+
+            int countAtDispose = Volatile.Read(ref eventCount);
+            fakeTime.Advance(TimeSpan.FromSeconds(3));
+            await Task.Delay(10);
+
+            Assert.Equal(countAtDispose, Volatile.Read(ref eventCount));
+            Assert.Throws<ObjectDisposedException>(() => service.Start());
+        }
     }
 
     private static async Task<LiveMetrics> WaitForNextUpdateAsync(TelemetryService service, Action trigger)
