@@ -1,3 +1,4 @@
+using System.IO;
 using LiquidActivityMonitor.Core.Telemetry;
 
 namespace LiquidActivityMonitor.App.Telemetry;

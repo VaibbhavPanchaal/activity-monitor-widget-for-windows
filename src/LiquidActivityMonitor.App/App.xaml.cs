@@ -88,7 +88,7 @@ public partial class App : Application
         _winDWatchdog.Start();
     }
 
-    private void OnMetricsUpdated(object? sender, LiveMetrics metrics)
+    private void OnMetricsUpdated(LiveMetrics metrics)
     {
         Dispatcher.BeginInvoke(() =>
         {
@@ -101,7 +101,7 @@ public partial class App : Application
     {
         if (e.Mode == PowerModes.Resume)
         {
-            _telemetry?.ResetBaselines();
+            _telemetry?.NotifySystemWake();
         }
     }
 
