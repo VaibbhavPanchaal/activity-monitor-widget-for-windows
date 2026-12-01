@@ -1,3 +1,4 @@
+using System.IO;
 using LiquidActivityMonitor.Core.Models;
 using LiquidActivityMonitor.Core.Settings;
 using Xunit;
