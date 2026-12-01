@@ -1,9 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <RootNamespace>LiquidActivityMonitor.Tests</RootNamespace>
     <AssemblyName>LiquidActivityMonitor.Tests</AssemblyName>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
@@ -23,6 +26,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\LiquidActivityMonitor.Core\LiquidActivityMonitor.Core.csproj" />
+    <ProjectReference Include="..\..\src\LiquidActivityMonitor.App\LiquidActivityMonitor.App.csproj" />
   </ItemGroup>
 
 </Project>
