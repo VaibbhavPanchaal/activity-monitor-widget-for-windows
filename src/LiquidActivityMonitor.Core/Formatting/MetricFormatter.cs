@@ -307,7 +307,7 @@ public static class MetricFormatter
 
     private static double NormalizeTemperatureForDisplay(double celsius)
     {
-        double rounded = Math.Round(celsius, 0, MidpointRounding.AwayFromZero);
+        double rounded = Math.Round(celsius, 0, MidpointRounding.ToEven);
         return rounded == 0.0 ? 0.0 : celsius;
     }
 

@@ -236,11 +236,13 @@ public sealed class MetricFormatterTests
 
         Assert.Equal("Nominal \u00B7 0\u00B0C", MetricFormatter.FormatThermalBadge(ThermalLevel.Nominal, -0.0, null));
         Assert.Equal("Nominal \u00B7 0\u00B0C", MetricFormatter.FormatThermalBadge(ThermalLevel.Nominal, -0.4, null));
+        Assert.Equal("Nominal \u00B7 0\u00B0C", MetricFormatter.FormatThermalBadge(ThermalLevel.Nominal, -0.5, null));
         Assert.Equal("Nominal \u00B7 -5\u00B0C", MetricFormatter.FormatThermalBadge(ThermalLevel.Nominal, -5.0, null));
         Assert.Equal("0\u00B0C", MetricFormatter.FormatTemperature(-0.0));
         Assert.Equal("0\u00B0C", MetricFormatter.FormatTemperature(-0.4));
         Assert.Equal("0\u00B0C", MetricFormatter.FormatTemperature(-0.49));
-        Assert.Equal("-1\u00B0C", MetricFormatter.FormatTemperature(-0.5));
+        Assert.Equal("0\u00B0C", MetricFormatter.FormatTemperature(-0.5));
+        Assert.Equal("-1\u00B0C", MetricFormatter.FormatTemperature(-0.51));
         Assert.Equal("-5\u00B0C", MetricFormatter.FormatTemperature(-5.0));
     }
 
