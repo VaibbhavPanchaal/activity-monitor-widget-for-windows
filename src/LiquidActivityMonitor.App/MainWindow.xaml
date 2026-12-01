@@ -1,0 +1,237 @@
+<Window x:Class="LiquidActivityMonitor.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:LiquidActivityMonitor.App.Controls"
+        Title="Activity Monitor"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        SizeToContent="Height"
+        Width="386"
+        MouseLeftButtonDown="Window_MouseLeftButtonDown"
+        MouseLeftButtonUp="Window_MouseLeftButtonUp">
+
+    <Border x:Name="OuterShell"
+            CornerRadius="24"
+            Padding="14"
+            BorderThickness="1">
+        <Border.Background>
+            <SolidColorBrush x:Name="ShellBackgroundBrush" Color="#7A181C2C" />
+        </Border.Background>
+        <Border.BorderBrush>
+            <SolidColorBrush x:Name="ShellBorderBrush" Color="#47FFFFFF" />
+        </Border.BorderBrush>
+
+        <Grid>
+            <!-- SMALL VIEW -->
+            <StackPanel x:Name="SmallPanel" Visibility="Collapsed">
+                <Grid Margin="0,0,0,10">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Activity"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" />
+                    </StackPanel>
+                    <Ellipse x:Name="SmallThermalDot"
+                             Width="6" Height="6"
+                             HorizontalAlignment="Right"
+                             VerticalAlignment="Center"
+                             Fill="#34D399" />
+                </Grid>
+
+                <StackPanel Margin="0,0,0,10">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                        <TextBlock x:Name="SmallCpuText" Text="0%" FontSize="24" FontWeight="Bold" />
+                        <TextBlock Text=" CPU" FontSize="11" FontWeight="Medium" VerticalAlignment="Bottom" Margin="2,0,0,3"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" />
+                    </StackPanel>
+                    <Border Height="6" CornerRadius="3" Background="#24FFFFFF" ClipToBounds="True">
+                        <Border x:Name="SmallCpuBar" HorizontalAlignment="Left" Width="6" CornerRadius="3" Background="#38BDF8" />
+                    </Border>
+                </StackPanel>
+
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                        <TextBlock x:Name="SmallMemUsedText" Text="0.0G" FontSize="17" FontWeight="SemiBold" />
+                        <TextBlock x:Name="SmallMemTotalText" Text=" / 0G" FontSize="11" VerticalAlignment="Bottom" Margin="2,0,0,2"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" />
+                    </StackPanel>
+                    <Border Height="6" CornerRadius="3" Background="#24FFFFFF" ClipToBounds="True">
+                        <Border x:Name="SmallMemBar" HorizontalAlignment="Left" Width="6" CornerRadius="3" Background="#38BDF8" />
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- MEDIUM VIEW -->
+            <StackPanel x:Name="MediumPanel" Visibility="Collapsed">
+                <Grid Margin="0,0,0,10">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse x:Name="MediumThermalDot" Width="6" Height="6" Margin="0,0,6,0" Fill="#34D399" />
+                        <TextBlock x:Name="MediumHeaderText" Text="Activity Monitor" FontSize="12" FontWeight="SemiBold" />
+                    </StackPanel>
+                    <TextBlock x:Name="MediumBatteryText"
+                               HorizontalAlignment="Right"
+                               FontSize="10.5"
+                               Foreground="{DynamicResource SecondaryTextBrush}" />
+                </Grid>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" CornerRadius="15" Padding="10" BorderThickness="0.75"
+                            Background="{DynamicResource TileBackgroundBrush}" BorderBrush="{DynamicResource TileBorderBrush}">
+                        <StackPanel>
+                            <TextBlock Text="CPU LOAD" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" />
+                            <TextBlock x:Name="MediumCpuText" Text="0.0%" FontSize="24" FontWeight="Bold" Margin="0,4,0,6" />
+                            <Border Height="6" CornerRadius="3" Background="#24FFFFFF" Margin="0,0,0,6" ClipToBounds="True">
+                                <Border x:Name="MediumCpuBar" HorizontalAlignment="Left" Width="6" CornerRadius="3" Background="#38BDF8" />
+                            </Border>
+                            <TextBlock x:Name="MediumCpuDetailText" Text="Usr 0% · Sys 0%" FontSize="10"
+                                       Foreground="{DynamicResource SecondaryTextBrush}" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="2" CornerRadius="15" Padding="10" BorderThickness="0.75"
+                            Background="{DynamicResource TileBackgroundBrush}" BorderBrush="{DynamicResource TileBorderBrush}">
+                        <StackPanel>
+                            <Grid>
+                                <TextBlock Text="MEMORY" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                <TextBlock x:Name="MediumMemPctText" Text="0%" FontSize="10" FontWeight="SemiBold"
+                                           HorizontalAlignment="Right" Foreground="#38BDF8" />
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" Margin="0,4,0,6">
+                                <TextBlock x:Name="MediumMemUsedText" Text="0.0" FontSize="24" FontWeight="Bold" />
+                                <TextBlock x:Name="MediumMemTotalText" Text=" / 0 GB" FontSize="11" VerticalAlignment="Bottom" Margin="2,0,0,3"
+                                           Foreground="{DynamicResource SecondaryTextBrush}" />
+                            </StackPanel>
+                            <Border Height="6" CornerRadius="3" Background="#24FFFFFF" Margin="0,0,0,6" ClipToBounds="True">
+                                <Border x:Name="MediumMemBar" HorizontalAlignment="Left" Width="6" CornerRadius="3" Background="#38BDF8" />
+                            </Border>
+                            <TextBlock x:Name="MediumDiskText" Text="Disk: 0 GB free" FontSize="10"
+                                       Foreground="{DynamicResource SecondaryTextBrush}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </StackPanel>
+
+            <!-- LARGE VIEW -->
+            <StackPanel x:Name="LargePanel" Visibility="Visible">
+                <!-- Header -->
+                <Grid Margin="0,0,0,9">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse x:Name="LargeThermalDot" Width="7" Height="7" Margin="0,0,6,0" Fill="#34D399" />
+                        <TextBlock x:Name="LargeHeaderText" Text="Activity Monitor" FontSize="12.5" FontWeight="SemiBold" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Border x:Name="LargeThermalPill" CornerRadius="8" Padding="7,2" Margin="0,0,6,0" Background="#2434D399">
+                            <TextBlock x:Name="LargeThermalText" Text="Nominal" FontSize="10" FontWeight="SemiBold" Foreground="#34D399" />
+                        </Border>
+                        <TextBlock x:Name="LargeUptimeText" Text="Up --" FontSize="10" VerticalAlignment="Center" Margin="0,0,6,0"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" />
+                        <TextBlock x:Name="LargeBatteryText" Text="" FontSize="10.5" FontWeight="Medium" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Row 1: CPU + GPU -->
+                <Grid Margin="0,0,0,9">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="9" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" CornerRadius="15" Padding="10" BorderThickness="0.75"
+                            Background="{DynamicResource TileBackgroundBrush}" BorderBrush="{DynamicResource TileBorderBrush}">
+                        <StackPanel>
+                            <TextBlock Text="CPU LOAD" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" />
+                            <TextBlock x:Name="LargeCpuText" Text="0.0%" FontSize="24" FontWeight="Bold" Margin="0,3,0,4" />
+                            <controls:SparklineControl x:Name="CpuSparkline" Height="22" Margin="0,0,0,4" StrokeBrush="#38BDF8" />
+                            <TextBlock x:Name="LargeCpuDetailText" Text="Usr 0% · Sys 0% · Idle 100%" FontSize="9.5"
+                                       Foreground="{DynamicResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="2" CornerRadius="15" Padding="10" BorderThickness="0.75"
+                            Background="{DynamicResource TileBackgroundBrush}" BorderBrush="{DynamicResource TileBorderBrush}">
+                        <StackPanel>
+                            <TextBlock Text="GPU CONSUMPTION" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" />
+                            <TextBlock x:Name="LargeGpuText" Text="0%" FontSize="24" FontWeight="Bold" Margin="0,3,0,4" />
+                            <controls:SparklineControl x:Name="GpuSparkline" Height="22" Margin="0,0,0,4" StrokeBrush="#818CF8" />
+                            <TextBlock x:Name="LargeGpuDetailText" Text="Integrated GPU" FontSize="9.5"
+                                       Foreground="{DynamicResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Row 2: Memory -->
+                <Border CornerRadius="15" Padding="10" BorderThickness="0.75" Margin="0,0,0,9"
+                        Background="{DynamicResource TileBackgroundBrush}" BorderBrush="{DynamicResource TileBorderBrush}">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,6">
+                            <TextBlock Text="MEMORY" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="LargeMemSummaryText" Text="0.0 / 0 GB (0%)" FontSize="13" FontWeight="Bold" HorizontalAlignment="Right" />
+                        </Grid>
+                        <Border Height="6" CornerRadius="3" Background="#24FFFFFF" Margin="0,0,0,6" ClipToBounds="True">
+                            <Border x:Name="LargeMemBar" HorizontalAlignment="Left" Width="6" CornerRadius="3" Background="#38BDF8" />
+                        </Border>
+                        <TextBlock x:Name="LargeMemBreakdownText" Text="App 0.0G  Wired 0.0G  Comp 0.0G  Swap 0M"
+                                   FontSize="9.5" FontWeight="Medium" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Row 3: Network + Disk -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="9" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" CornerRadius="15" Padding="10" BorderThickness="0.75"
+                            Background="{DynamicResource TileBackgroundBrush}" BorderBrush="{DynamicResource TileBorderBrush}">
+                        <StackPanel>
+                            <TextBlock Text="NETWORK" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,5" />
+                            <Grid Margin="0,0,0,5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="↓ IN" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    <TextBlock x:Name="LargeNetInText" Text="0 KB/s" FontSize="13" FontWeight="Bold" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="↑ OUT" FontSize="9" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    <TextBlock x:Name="LargeNetOutText" Text="0 KB/s" FontSize="13" FontWeight="Bold" />
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock x:Name="LargeNetTotalsText" Text="Total 0.0G in · 0.0G out" FontSize="9.5"
+                                       Foreground="{DynamicResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="2" CornerRadius="15" Padding="10" BorderThickness="0.75"
+                            Background="{DynamicResource TileBackgroundBrush}" BorderBrush="{DynamicResource TileBorderBrush}">
+                        <StackPanel>
+                            <TextBlock x:Name="LargeDiskLabelText" Text="SYSTEM DRIVE" FontSize="10" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,5" />
+                            <TextBlock x:Name="LargeDiskFreeText" Text="0 GB Free" FontSize="16" FontWeight="Bold" Margin="0,0,0,5" />
+                            <Border Height="6" CornerRadius="3" Background="#24FFFFFF" Margin="0,0,0,5" ClipToBounds="True">
+                                <Border x:Name="LargeDiskBar" HorizontalAlignment="Left" Width="6" CornerRadius="3" Background="#2DD4BF" />
+                            </Border>
+                            <TextBlock x:Name="LargeDiskUsageText" Text="0 / 0 GB used" FontSize="9.5"
+                                       Foreground="{DynamicResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>
