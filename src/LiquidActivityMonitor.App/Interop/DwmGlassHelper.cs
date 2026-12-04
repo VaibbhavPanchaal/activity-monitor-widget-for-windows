@@ -66,19 +66,8 @@ public static class DwmGlassHelper
         int cornerPref = DWMWCP_ROUND;
         _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
 
-        // Windows 11 22H2+ (Build 22621+) supports DWMWA_SYSTEMBACKDROP_TYPE
-        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621))
-        {
-            int backdrop = DWMSBT_TRANSIENTWINDOW;
-            int hr = DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, sizeof(int));
-            if (hr == 0)
-            {
-                return;
-            }
-        }
-
-        // Windows 10 Acrylic fallback (ABGR color format)
-        uint tintAbgr = isDark ? 0x66181C2Cu : 0x77FFFFFFu;
+        // Apply Acrylic blur via SetWindowCompositionAttribute (works on AllowsTransparency layered windows on Win10 & Win11)
+        uint tintAbgr = isDark ? 0x55181C2Cu : 0x66FFFFFFu;
         var accent = new AccentPolicy
         {
             AccentState = ACCENT_ENABLE_ACRYLICBLURBEHIND,

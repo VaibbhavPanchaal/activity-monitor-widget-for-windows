@@ -7,6 +7,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-test-publish:
     runs-on: windows-latest
@@ -29,16 +32,40 @@ jobs:
       - name: Test (Release x64)
         run: dotnet test LiquidActivityMonitor.sln --configuration Release -p:Platform=x64 --no-build --verbosity normal
 
-      - name: Publish WPF App (win-x64, when present)
+      - name: Publish Self-Contained Single-File EXE (win-x64)
         shell: pwsh
         run: |
           $appProj = "src/LiquidActivityMonitor.App/LiquidActivityMonitor.App.csproj"
-          if (Test-Path $appProj) {
-            dotnet publish $appProj --configuration Release -p:Platform=x64 -r win-x64 --self-contained false --output publish/win-x64
-            if ($LASTEXITCODE -ne 0) {
-              Write-Error "dotnet publish failed with exit code $LASTEXITCODE"
-              exit $LASTEXITCODE
-            }
+          dotnet publish $appProj `
+            --configuration Release `
+            -p:Platform=x64 `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            --output publish/win-x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item "publish/win-x64/LiquidActivityMonitor.App.exe" "publish/LiquidActivityMonitor-win-x64.exe"
+
+      - name: Upload EXE Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiquidActivityMonitor-win-x64
+          path: publish/LiquidActivityMonitor-win-x64.exe
+
+      - name: Publish GitHub Release (v1.0.0)
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $tag = "v1.0.0"
+          $exists = gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag "publish/LiquidActivityMonitor-win-x64.exe" --clobber
           } else {
-            Write-Host "Skipping publish: $appProj not created yet (expected in M1)."
+            gh release create $tag "publish/LiquidActivityMonitor-win-x64.exe" `
+              --title "Liquid Glass Activity Monitor v1.0.0 (Windows x64)" `
+              --notes "Standalone self-contained Windows 10/11 (x64) executable — no .NET runtime installation required. Just download and run LiquidActivityMonitor-win-x64.exe."
           }

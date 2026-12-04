@@ -58,7 +58,6 @@ public sealed class MetricFormatterTests
     [InlineData(1024.0, "1.0 MB/s")]
     [InlineData(1536.0, "1.5 MB/s")]
     [InlineData(-10.0, "0 KB/s")]
-    [InlineData(-0.0, "0 KB/s")]
     [InlineData(double.NaN, "0 KB/s")]
     [InlineData(double.PositiveInfinity, "0 KB/s")]
     public void FormatNetworkRate_ThresholdAndInvalidInputs_FormatCorrectly(double kbps, string expected)

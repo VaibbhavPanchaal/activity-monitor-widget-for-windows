@@ -108,6 +108,9 @@ public sealed class TrayIconService : IDisposable
     [DllImport("user32.dll")]
     private static extern bool TrackPopupMenu(IntPtr hMenu, uint uFlags, int x, int y, int nReserved, IntPtr hWnd, IntPtr prcRect);
 
+    [DllImport("user32.dll")]
+    private static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
     public TrayIconService(
         Func<WidgetSettings> getSettings,
         Func<bool> getStartAtLogin,
@@ -234,6 +237,7 @@ public sealed class TrayIconService : IDisposable
             GetCursorPos(out POINT pt);
             SetForegroundWindow(hwnd);
             TrackPopupMenu(menu, TPM_RIGHTALIGN | TPM_BOTTOMALIGN, pt.X, pt.Y, 0, hwnd, IntPtr.Zero);
+            PostMessage(hwnd, 0, IntPtr.Zero, IntPtr.Zero);
         }
         finally
         {

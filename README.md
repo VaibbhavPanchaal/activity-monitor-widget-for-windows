@@ -22,7 +22,15 @@ A lightweight, native **Apple Liquid Glass** desktop activity monitor widget for
 
 ---
 
-## Prerequisites
+## Quick Install (Standalone `.exe` — No .NET Required)
+
+1. Go to [**Releases**](https://github.com/VaibbhavPanchaal/activity-monitor-widget-for-windows/releases/latest) and download **`LiquidActivityMonitor-win-x64.exe`**.
+2. Double-click **`LiquidActivityMonitor-win-x64.exe`** to launch it directly on your desktop (no installer or `.NET` runtime needed).
+   *(Optional: Right-click the tray icon → **Start at Login**.)*
+
+---
+
+## Prerequisites (Building from Source)
 - **OS:** Windows 10 (build 19041+) or Windows 11 (**x64**)
 - **SDK:** [.NET 8 SDK (x64)](https://dotnet.microsoft.com/download/dotnet/8.0)
 
